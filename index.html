@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeTech Edge OS v3.0 // Endüstriyel İSG &amp; KKD Yapay Zeka Merkezi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="event-toast hidden" id="eventToast"></div>
+
+  <!-- UST KOMUTA CUBUGU -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-emblem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M12 3a8 8 0 0 0-8 8v3l-1.5 2h19L20 14v-3a8 8 0 0 0-8-8Z"/>
+          <path d="M12 3v8"/>
+          <path d="M6 19a6 6 0 0 0 12 0"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">SAFETECH <span class="accent">EDGE OS</span> <span class="version-tag">v3.0 PRO</span></div>
+        <div class="brand-sub">Deneyap Kart OV2640 • Çoklu KKD Denetim, Sayaç &amp; Akustik Komuta Merkezi</div>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="conn-pill" id="connPill">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">BAĞLANIYOR...</span>
+      </div>
+      <div class="metric-chip">
+        <span class="m-label">AKIŞ</span>
+        <span class="m-val" id="hdrFps">0.0 FPS</span>
+      </div>
+      <div class="metric-chip">
+        <span class="m-label">VERİ HATTI</span>
+        <span class="m-val" id="hdrKbps">0 kbps</span>
+      </div>
+      <div class="metric-chip">
+        <span class="m-label">AI SÜRESİ</span>
+        <span class="m-val" id="hdrLatency">0 ms</span>
+      </div>
+      <div class="metric-chip">
+        <span class="m-label">KART ISI</span>
+        <span class="m-val" id="hdrTemp">-- °C</span>
+      </div>
+      <div class="metric-chip">
+        <span class="m-label">PSRAM</span>
+        <span class="m-val" id="hdrPsram">-- KB</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="source-group">
+        <button class="btn-chip active" data-source="deneyap" id="srcDeneyap">Deneyap Kamera</button>
+        <button class="btn-chip" data-source="webcam" id="srcWebcam">PC Webcam</button>
+        <button class="btn-chip" data-source="demo" id="srcDemo">Simülasyon</button>
+      </div>
+      <button class="btn-icon" id="btnReconnect" title="Deneyap Kart Portunu ve Video Akışını Anında Yenile">
+        🔄 Yenile
+      </button>
+      <button class="btn-icon" id="btnAutoFailover" title="Deneyap USB Çekilirse Otomatik PC Webcam'e Geç, Takılınca Anında Deneyap'a Dön">
+        ⚡ Oto-Yedek
+      </button>
+      <button class="btn-icon" id="btnWebAudio" title="Bilgisayar Hoparlörü Sesli Uyarılarını Aç/Kapat">
+        🔊 <span id="webAudioLabel">PC Ses Kapalı</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ANA KOMUTA IZGARA -->
+  <main class="dashboard-grid">
+
+    <!-- SOL / MERKEZ: CANLI KAMERA + KKD SAYAC MATRISI + IHLALE OZEL SES YONETICISI -->
+    <section class="left-stage">
+      <div class="card video-card" id="videoCard">
+        <div class="verdict-banner status-idle" id="verdictBanner">
+          <div class="verdict-left">
+            <span class="verdict-badge" id="verdictBadge">İZLEMEDE</span>
+            <span class="verdict-headline" id="verdictHeadline">KAMERA AKIŞI BAŞLATILIYOR...</span>
+          </div>
+          <div class="verdict-right">
+            <span class="source-live-tag" id="activeSourceTag">DENEYAP</span>
+            <span class="resolution-tag" id="resTag">640×480</span>
+            <span class="mute-tag hidden" id="muteTag">🔕 SUSTURMA AKTİF (15 sn)</span>
+          </div>
+        </div>
+
+        <div class="viewport-wrap" id="viewportWrap">
+          <img id="liveStream" src="/api/stream.mjpg" alt="Canlı Kamera Akışı" />
+          <canvas id="roiCanvas"></canvas>
+
+          <div class="hud-corner tl"></div>
+          <div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div>
+          <div class="hud-corner br"></div>
+
+          <div class="lens-alert hidden" id="lensAlert">
+            <div class="lens-alert-icon">📷</div>
+            <div>
+              <strong>Deneyap Kamera Karanlık Okuyor (Parlaklık: <span id="lumaVal">0</span>)</strong>
+              <p>Kamera lens kapağı takılı veya modül masaya ters bakıyor olabilir. Kamerayı ışığa çevirdiğinizde analiz otomatik başlar.</p>
+            </div>
+          </div>
+
+          <div class="shock-toast hidden" id="shockToast">
+            ⚠️ DAHİLİ IMU: SARSINTI / DARBE ALGILANDI! (<span id="shockGVal">0.00</span>g)
+          </div>
+
+          <div class="roi-hint hidden" id="roiHint">
+            🎯 Görüntü üzerinde basılı tutup sürükleyerek aktif İSG Denetim Bölgesini çizin
+          </div>
+        </div>
+
+        <div class="video-toolbar">
+          <div class="toolbar-section">
+            <span class="tb-title">FİLTRE:</span>
+            <button class="btn-tool active" data-filter="normal">Gerçek HD</button>
+            <button class="btn-tool" data-filter="night_clahe">Gece Görüşü</button>
+            <button class="btn-tool" data-filter="thermal">Termal İSG</button>
+            <button class="btn-tool" data-filter="blueprint">Siber Kenar</button>
+          </div>
+
+          <div class="toolbar-section">
+            <button class="btn-tool" id="btnRotateCam" title="Kamera Yönünü 90° Döndür">🔄 Yön: <span id="rotLabel">180°</span></button>
+            <button class="btn-tool" id="btnToggleRoi">🎯 Bölge (ROI)</button>
+            <button class="btn-tool" id="btnAutoRecord" title="İhlal Olduğunda Otomatik Fotoğraf Kaydını Aç/Kapat">
+              ⏺ Oto-Kayıt: <span id="autoRecLabel">Kapalı</span>
+            </button>
+            <button class="btn-tool" id="btnSnapshot">📸 Anlık Çek</button>
+            <label class="btn-tool upload-label">
+              🖼️ Görsel Test
+              <input type="file" id="fileTestInput" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- ALT PANEL: 1) KKD DENETIM KURALLARI VE SAYACLARI  2) IHLALE OZEL AKUSTIK SES ATAMA -->
+      <div class="bottom-row">
+
+        <!-- 1. SECILEBILIR KKD DENETIM MATRISI & GERCEK SAYACLAR -->
+        <div class="card ppe-matrix-card">
+          <div class="card-hdr">
+            <span>📊 AKTİF KKD KURALLARI &amp; İHLAL SAYAÇLARI</span>
+            <div class="hdr-right-group">
+              <span class="person-pill">👷 Personel: <strong id="cntPerson">0</strong></span>
+              <button class="btn-mini-reset" id="btnResetStats" title="Tüm İhlal Sayaçlarını Sıfırla">Sayaçları Sıfırla</button>
+            </div>
+          </div>
+
+          <div class="ppe-matrix-body">
+            <!-- Uyumluluk Halkasi + Sparkline -->
+            <div class="compliance-summary">
+              <div class="compliance-ring-wrap">
+                <svg class="ring-svg" viewBox="0 0 100 100">
+                  <circle class="ring-bg" cx="50" cy="50" r="42"></circle>
+                  <circle class="ring-fg" id="complianceCircle" cx="50" cy="50" r="42"></circle>
+                </svg>
+                <div class="ring-center">
+                  <span class="ring-val" id="complianceVal">100%</span>
+                  <span class="ring-lbl">SEÇİLİ UYUM</span>
+                </div>
+              </div>
+              <div class="sparkline-box">
+                <div class="spark-header">
+                  <span>UYUMLULUK &amp; AKIŞ</span>
+                  <span id="aiFpsTag">AI: 0.0 FPS</span>
+                </div>
+                <canvas id="telemetryChart" width="220" height="58"></canvas>
+              </div>
+            </div>
+
+            <!-- 3 KKD Kalemi: Baret / Yelek / Maske (Her birinin Aktif/Pasif Salteri + Anlik + Toplam Sayaci) -->
+            <div class="ppe-rows">
+              <div class="ppe-row" id="ppeRow_hardhat">
+                <label class="ppe-switch">
+                  <input type="checkbox" id="ruleHardhat" checked />
+                  <span class="ppe-name">🪖 Baret Zorunlu</span>
+                </label>
+                <div class="ppe-live-badges">
+                  <span class="b-ok" title="Kadrajda bareti takılı olan">Uygun: <strong id="liveHardhatOk">0</strong></span>
+                  <span class="b-miss" title="Kadrajda baretsiz olan">Eksik: <strong id="liveHardhatMiss">0</strong></span>
+                  <span class="b-tot" title="Bu oturumdaki toplam baret ihlali">Toplam: <strong id="totHardhatViol">0</strong></span>
+                </div>
+              </div>
+
+              <div class="ppe-row" id="ppeRow_vest">
+                <label class="ppe-switch">
+                  <input type="checkbox" id="ruleVest" checked />
+                  <span class="ppe-name">🦺 Yelek Zorunlu</span>
+                </label>
+                <div class="ppe-live-badges">
+                  <span class="b-ok">Uygun: <strong id="liveVestOk">0</strong></span>
+                  <span class="b-miss">Eksik: <strong id="liveVestMiss">0</strong></span>
+                  <span class="b-tot">Toplam: <strong id="totVestViol">0</strong></span>
+                </div>
+              </div>
+
+              <div class="ppe-row" id="ppeRow_mask">
+                <label class="ppe-switch">
+                  <input type="checkbox" id="ruleMask" checked />
+                  <span class="ppe-name">😷 Maske Zorunlu</span>
+                </label>
+                <div class="ppe-live-badges">
+                  <span class="b-ok">Uygun: <strong id="liveMaskOk">0</strong></span>
+                  <span class="b-miss">Eksik: <strong id="liveMaskMiss">0</strong></span>
+                  <span class="b-tot">Toplam: <strong id="totMaskViol">0</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. IHLALE OZEL AKUSTIK ALARM & SES DOSYASI ATAMA PANELI (D12) -->
+        <div class="card hardware-alarm-card">
+          <div class="card-hdr">
+            <span>🔊 İHLALE ÖZEL SES &amp; BUZZER ATAMA (D12)</span>
+            <span class="pin-badge" id="buzzerStateBadge">D12: HAZIR</span>
+          </div>
+
+          <div class="sound-router-body">
+            <!-- Baret Ihlali Ses Satiri -->
+            <div class="sound-assign-row" id="sndRow_hardhat">
+              <div class="snd-lbl">🪖 Baret İhlali</div>
+              <select class="tactical-select snd-select" data-vtype="hardhat" id="sndSelect_hardhat">
+                <option value="hw_baret_kritik">Kritik Üçlü Taktik Alarm</option>
+                <option value="synth_hi_lo">Endüstriyel Hi-Lo Sireni</option>
+                <option value="synth_radar_beacon">Hızlı Radar İkaz Darbesi</option>
+                <option value="synth_rising_triad">Yükselen KKD Sinyali</option>
+                <option value="hw_yelek_ikaz">Çift Darbeli Saha İkazı</option>
+                <option value="hw_maske_uyari">Yumuşak İkili Uyarı</option>
+                <option value="silent">Sessiz (Yalnızca Görsel)</option>
+              </select>
+              <label class="btn-snd-file" title="Baret ihlali için özel .mp3 / .wav ses dosyası yükle">
+                📂
+                <input type="file" class="snd-file-input" data-vtype="hardhat" accept="audio/*,.mp3,.wav,.ogg,.m4a,.mid" hidden />
+              </label>
+              <button class="btn-snd-test" data-vtype="hardhat" title="Baret İhlal Sesini Test Et">▶</button>
+            </div>
+
+            <!-- Yelek Ihlali Ses Satiri -->
+            <div class="sound-assign-row" id="sndRow_vest">
+              <div class="snd-lbl">🦺 Yelek İhlali</div>
+              <select class="tactical-select snd-select" data-vtype="vest" id="sndSelect_vest">
+                <option value="hw_yelek_ikaz" selected>Çift Darbeli Saha İkazı</option>
+                <option value="synth_rising_triad">Yükselen KKD Sinyali</option>
+                <option value="synth_hi_lo">Endüstriyel Hi-Lo Sireni</option>
+                <option value="hw_baret_kritik">Kritik Üçlü Taktik Alarm</option>
+                <option value="synth_radar_beacon">Hızlı Radar İkaz Darbesi</option>
+                <option value="hw_maske_uyari">Yumuşak İkili Uyarı</option>
+                <option value="silent">Sessiz (Yalnızca Görsel)</option>
+              </select>
+              <label class="btn-snd-file" title="Yelek ihlali için özel .mp3 / .wav ses dosyası yükle">
+                📂
+                <input type="file" class="snd-file-input" data-vtype="vest" accept="audio/*,.mp3,.wav,.ogg,.m4a,.mid" hidden />
+              </label>
+              <button class="btn-snd-test" data-vtype="vest" title="Yelek İhlal Sesini Test Et">▶</button>
+            </div>
+
+            <!-- Maske Ihlali Ses Satiri -->
+            <div class="sound-assign-row" id="sndRow_mask">
+              <div class="snd-lbl">😷 Maske İhlali</div>
+              <select class="tactical-select snd-select" data-vtype="mask" id="sndSelect_mask">
+                <option value="hw_maske_uyari" selected>Yumuşak İkili Uyarı</option>
+                <option value="synth_rising_triad">Yükselen KKD Sinyali</option>
+                <option value="hw_yelek_ikaz">Çift Darbeli Saha İkazı</option>
+                <option value="synth_radar_beacon">Hızlı Radar İkaz Darbesi</option>
+                <option value="synth_hi_lo">Endüstriyel Hi-Lo Sireni</option>
+                <option value="hw_baret_kritik">Kritik Üçlü Taktik Alarm</option>
+                <option value="silent">Sessiz (Yalnızca Görsel)</option>
+              </select>
+              <label class="btn-snd-file" title="Maske ihlali için özel .mp3 / .wav ses dosyası yükle">
+                📂
+                <input type="file" class="snd-file-input" data-vtype="mask" accept="audio/*,.mp3,.wav,.ogg,.m4a,.mid" hidden />
+              </label>
+              <button class="btn-snd-test" data-vtype="mask" title="Maske İhlal Sesini Test Et">▶</button>
+            </div>
+
+            <!-- Donanim Buzzer Tipi & Susturma Kontrolleri -->
+            <div class="sound-hw-footer">
+              <div class="buz-type-group" title="Breadboard üzerindeki buzzer tipine göre en temiz sesi seçin">
+                <span>Donanım:</span>
+                <button class="btn-buz-hw active" id="btnHwPassive">Pasif PWM</button>
+                <button class="btn-buz-hw" id="btnHwActive">Aktif DC</button>
+              </div>
+              <div class="mini-hw-btns">
+                <button class="btn-action" id="btnStopSound">⏹ Sustur</button>
+                <button class="btn-action warn" id="btnMute15s">🔕 15sn Kapat</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAG SUTUN: 3B DIJITAL IKIZ + AI MOTORU + OV2640 SENSOR + KANIT GALERISI -->
+    <aside class="right-sidebar">
+
+      <!-- 0. D13 GIRIS KAPISI / TURNIKE SERVO KONTROLU -->
+      <div class="card gate-card" id="gateCard">
+        <div class="card-hdr">
+          <span>🚪 D13 GİRİŞ KAPISI (SERVO)</span>
+          <span class="cnt-pill" title="Bu oturumdaki kapı açılma sayısı">Geçiş: <strong id="gateOpenCount">0</strong></span>
+        </div>
+        <div class="gate-body">
+          <div class="gate-status-row">
+            <div class="gate-dial">
+              <svg viewBox="0 0 100 60">
+                <path d="M10 55 A40 40 0 0 1 90 55" class="gate-arc"></path>
+                <line id="gateNeedle" x1="50" y1="55" x2="90" y2="55" class="gate-needle"></line>
+                <circle cx="50" cy="55" r="4" class="gate-hub"></circle>
+              </svg>
+              <span class="gate-angle" id="gateAngleVal">0°</span>
+            </div>
+            <div class="gate-text">
+              <div class="gate-state" id="gateStateText">🔒 KİLİTLİ</div>
+              <div class="gate-reason" id="gateReasonText">Personel bekleniyor</div>
+              <div class="bar-track gate-progress"><div class="bar-fill" id="gateProgressBar"></div></div>
+            </div>
+          </div>
+
+          <div class="gate-req-row" id="gateReqRow">
+            <span class="req-chip" data-req="hardhat">🪖 Baret</span>
+            <span class="req-chip" data-req="vest">🦺 Yelek</span>
+            <span class="req-chip" data-req="mask">😷 Maske</span>
+          </div>
+
+          <div class="gate-mode-row">
+            <button class="gate-mode-btn active" data-gmode="auto">🤖 Otomatik</button>
+            <button class="gate-mode-btn" data-gmode="force_open">🔓 Zorla Aç</button>
+            <button class="gate-mode-btn" data-gmode="force_closed">🔒 Kilitle</button>
+          </div>
+
+          <div class="gate-cfg-grid">
+            <label>Açılma Açısı: <strong id="gateAngleLbl">90°</strong>
+              <input type="range" id="gateAngleSlider" min="30" max="90" step="5" value="90" />
+            </label>
+            <label>Açık Kalma: <strong id="gateHoldLbl">4 sn</strong>
+              <input type="range" id="gateHoldSlider" min="1" max="15" step="1" value="4" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. 3B DIJITAL IKIZ -->
+      <div class="card twin-card">
+        <div class="card-hdr">
+          <span>🧊 3B DİJİTAL İKİZ <small>(white_mesh.glb + Dahili IMU)</small></span>
+          <span class="imu-pill" id="imuStatusPill">IMU AKTİF</span>
+        </div>
+        <div class="twin-stage">
+          <div id="threeContainer"></div>
+          <div class="twin-overlay">
+            <div class="angle-chip">EĞİM X: <strong id="valPitch">0.0°</strong></div>
+            <div class="angle-chip">EĞİM Y: <strong id="valRoll">0.0°</strong></div>
+            <div class="angle-chip">SARSINTI: <strong id="valVib">0.00g</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. YEREL YAPAY ZEKA MOTORU -->
+      <div class="card ai-card">
+        <div class="card-hdr">
+          <span>🧠 YEREL YAPAY ZEKA MOTORU (%100 LOKAL)</span>
+          <span class="engine-tag" id="activeEngineTag">YOLO11n KKD</span>
+        </div>
+
+        <div class="engine-tabs">
+          <button class="eng-tab active" data-engine="safetech_pro">SafeTech Pro (KKD)</button>
+          <button class="eng-tab" data-engine="fewshot_only">Canlı Öğret</button>
+          <button class="eng-tab" data-engine="repo_tflite">Repo TFLite</button>
+        </div>
+
+        <div class="slider-row">
+          <label>Tespit Hassasiyeti: <strong id="thresLabel">%36</strong></label>
+          <input type="range" id="confSlider" min="15" max="88" value="36" />
+        </div>
+
+        <div class="fewshot-panel">
+          <div class="fs-hdr">
+            <span>⚡ Kameradan Canlı Kalibrasyon</span>
+            <button class="btn-mini-reset" id="btnFsClear">Sıfırla</button>
+          </div>
+          <div class="fs-buttons" style="margin-top:6px;">
+            <button class="btn-fs safe" id="btnFsSafe">✅ + Baretli (<span id="cntFsSafe">0</span>)</button>
+            <button class="btn-fs danger" id="btnFsDanger">❌ + Baretsiz (<span id="cntFsDanger">0</span>)</button>
+          </div>
+          <div class="fs-meter hidden" id="fsMeterWrap">
+            <span>Özel Skor:</span>
+            <div class="bar-track"><div class="bar-fill" id="fsProbBar" style="width:50%"></div></div>
+            <strong id="fsProbText">%50</strong>
+          </div>
+        </div>
+
+        <div class="tflite-inspector">
+          <div class="tf-title">
+            <span>Repo <code>baret_model.tflite</code> (<span id="tfMs">0.0</span> ms)</span>
+            <button class="btn-link" id="btnShowDiagnostic">Teknik Rapor</button>
+          </div>
+          <div class="tf-bars">
+            <div class="tf-bar-row">
+              <span>Çıkış 0</span>
+              <div class="bar-track"><div class="bar-fill cyan" id="tfBar0"></div></div>
+              <span class="tf-num" id="tfVal0">0.00</span>
+            </div>
+            <div class="tf-bar-row">
+              <span>Çıkış 1</span>
+              <div class="bar-track"><div class="bar-fill emerald" id="tfBar1"></div></div>
+              <span class="tf-num" id="tfVal1">0.00</span>
+            </div>
+            <div class="tf-bar-row">
+              <span>Çıkış 2</span>
+              <div class="bar-track"><div class="bar-fill amber" id="tfBar2"></div></div>
+              <span class="tf-num" id="tfVal2">0.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. DENEYAP KAMERA SENSOR KONTROLU -->
+      <div class="card cam-card">
+        <div class="card-hdr">
+          <span>🎛️ DENEYAP KAMERA (OV2640) DONANIM KONTROLÜ</span>
+        </div>
+        <div class="cam-controls">
+          <div class="ctrl-grid">
+            <div>
+              <label>Çözünürlük / Akış Hızı</label>
+              <select id="camResSelect" class="tactical-select">
+                <option value="0">QVGA (320×240 • Maks 25 FPS)</option>
+                <option value="1">CIF (400×296 • Hızlı)</option>
+                <option value="2">HVGA (480×320 • Dengeli)</option>
+                <option value="3" selected>VGA (640×480 • HD Netlik)</option>
+              </select>
+            </div>
+            <div>
+              <label>Parlaklık (<span id="brVal">0</span>)</label>
+              <input type="range" id="camBrSlider" min="-2" max="2" step="1" value="0" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="chk-pill"><input type="checkbox" id="chkMirror" /> Yatay Ayna</label>
+            <label class="chk-pill"><input type="checkbox" id="chkFlip" /> Dikey Çevir</label>
+            <label class="chk-pill"><input type="checkbox" id="chkClahe" checked /> Oto Düşük Işık (CLAHE)</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. OLAY & KANIT GALERISI (Acilip Kapanabilir + Temizlenebilir) -->
+      <div class="card gallery-card">
+        <div class="card-hdr">
+          <span>🗂️ KAYIT GALERİSİ (<span id="galleryCount">0</span>)</span>
+          <div class="hdr-right-group">
+            <button class="btn-mini-reset" id="btnClearGallery" title="Kaydedilen Tüm Fotoğrafları Temizle">🗑️ Temizle</button>
+          </div>
+        </div>
+        <div class="gallery-list" id="galleryList">
+          <div class="empty-gallery">Otomatik kayıt kapalı. "📸 Anlık Çek" veya "⏺ Oto-Kayıt" ile kayıt alabilirsiniz.</div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- MODAL -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-box">
+      <div class="modal-hdr">
+        <h3 id="modalTitle">Analiz Detayı</h3>
+        <button class="btn-close" id="btnCloseModal">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
